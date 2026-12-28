@@ -299,6 +299,16 @@ select:
     on_value:
       then:
         - script.execute: update_orientation
+  - platform: template
+    id: time_format_config
+    name: "Time Format"
+    icon: "mdi:clock-outline"
+    entity_category: "config"
+    optimistic: true
+    restore_value: true
+    options:
+      - "12-hour"
+      - "24-hour"
 
 output:
   - platform: template
@@ -503,22 +513,96 @@ display:
         lambda: |-
           auto now = id(sntp_time).now();
           if (now.is_valid()) {
-            it.strftime(2, 2, id(pixolletta), Color(0xFFFFFF), TextAlign::TOP_LEFT, "%I:%M %p", now);
+            const char *time_fmt = (id(time_format_config).current_option() == "24-hour") ? "%H:%M" : "%I:%M %p";
+            it.strftime(2, 2, id(pixolletta), Color(0xFFFFFF), TextAlign::TOP_LEFT, time_fmt, now);
             it.strftime(it.get_width() - 2, 2, id(pixolletta), Color(0x88CCFF), TextAlign::TOP_RIGHT, "%a %b %d", now);
           } else {
             it.printf(2, 2, id(pixolletta), Color(0x888888), TextAlign::TOP_LEFT, "--:--");
           }
 
-          it.line(2, 15, it.get_width() - 3, 15, Color(0x333333));
+          it.line(2, 14, it.get_width() - 3, 14, Color(0x333333));
 
-          if (id(ha_weather_temp).has_state() && !std::isnan(id(ha_weather_temp).state)) {
-            it.printf(2, 30, id(pixolletta), Color(0xFFCC00), TextAlign::BOTTOM_LEFT, "%.0f%s", id(ha_weather_temp).state, "${temp_unit}");
-          } else {
-            it.printf(2, 30, id(pixolletta), Color(0x888888), TextAlign::BOTTOM_LEFT, "--%s", "${temp_unit}");
+          const std::string cond = (id(ha_weather_condition).has_state()) ? id(ha_weather_condition).state : "";
+
+          // Draw 14x13 pixel-art weather icon at (2, 17)
+          const int ix = 2;
+          const int iy = 17;
+          const Color sun_col(0xFFCC00);
+          const Color cloud_col(0xDDDDDD);
+          const Color dark_cloud_col(0x9999AA);
+          const Color rain_col(0x3399FF);
+          const Color snow_col(0xAAEEFF);
+
+          auto draw_cloud = [&](int cx, int cy, Color c) {
+            it.filled_circle(cx + 4, cy + 5, 3, c);
+            it.filled_circle(cx + 8, cy + 4, 3, c);
+            it.filled_circle(cx + 10, cy + 6, 2, c);
+            it.filled_rectangle(cx + 3, cy + 5, 8, 4, c);
+          };
+
+          if (cond == "sunny") {
+            it.filled_circle(ix + 6, iy + 6, 3, sun_col);
+            it.line(ix + 6, iy + 0, ix + 6, iy + 1, sun_col);
+            it.line(ix + 6, iy + 11, ix + 6, iy + 12, sun_col);
+            it.line(ix + 0, iy + 6, ix + 1, iy + 6, sun_col);
+            it.line(ix + 11, iy + 6, ix + 12, iy + 6, sun_col);
+            it.draw_pixel_at(ix + 2, iy + 2, sun_col);
+            it.draw_pixel_at(ix + 10, iy + 2, sun_col);
+            it.draw_pixel_at(ix + 2, iy + 10, sun_col);
+            it.draw_pixel_at(ix + 10, iy + 10, sun_col);
+          } else if (cond == "clear-night") {
+            it.filled_circle(ix + 6, iy + 6, 4, Color(0xFFEE88));
+            it.filled_circle(ix + 8, iy + 5, 3, Color::BLACK);
+            it.draw_pixel_at(ix + 11, iy + 2, Color(0xFFFFFF));
+            it.draw_pixel_at(ix + 12, iy + 8, Color(0xAAAACC));
+          } else if (cond == "partlycloudy") {
+            it.filled_circle(ix + 4, iy + 4, 3, sun_col);
+            it.draw_pixel_at(ix + 1, iy + 1, sun_col);
+            it.draw_pixel_at(ix + 4, iy + 0, sun_col);
+            it.draw_pixel_at(ix + 0, iy + 4, sun_col);
+            draw_cloud(ix + 2, iy + 3, cloud_col);
+          } else if (cond == "cloudy") {
+            draw_cloud(ix + 1, iy + 2, cloud_col);
+          } else if (cond == "rainy" || cond == "pouring") {
+            draw_cloud(ix + 1, iy + 0, dark_cloud_col);
+            it.line(ix + 4, iy + 10, ix + 3, iy + 12, rain_col);
+            it.line(ix + 7, iy + 10, ix + 6, iy + 12, rain_col);
+            it.line(ix + 10, iy + 10, ix + 9, iy + 12, rain_col);
+          } else if (cond == "snowy") {
+            draw_cloud(ix + 1, iy + 0, cloud_col);
+            it.draw_pixel_at(ix + 4, iy + 10, snow_col);
+            it.draw_pixel_at(ix + 7, iy + 11, snow_col);
+            it.draw_pixel_at(ix + 10, iy + 10, snow_col);
+            it.draw_pixel_at(ix + 5, iy + 12, snow_col);
+            it.draw_pixel_at(ix + 9, iy + 12, snow_col);
+          } else if (cond == "snowy-rainy" || cond == "hail") {
+            draw_cloud(ix + 1, iy + 0, dark_cloud_col);
+            it.line(ix + 4, iy + 10, ix + 3, iy + 12, rain_col);
+            it.draw_pixel_at(ix + 7, iy + 11, snow_col);
+            it.line(ix + 10, iy + 10, ix + 9, iy + 12, rain_col);
+          } else if (cond == "lightning" || cond == "lightning-rainy") {
+            draw_cloud(ix + 1, iy + 0, dark_cloud_col);
+            it.line(ix + 7, iy + 9, ix + 5, iy + 11, Color(0xFFEE00));
+            it.line(ix + 5, iy + 11, ix + 8, iy + 11, Color(0xFFEE00));
+            it.line(ix + 8, iy + 11, ix + 6, iy + 13, Color(0xFFEE00));
+          } else if (cond == "fog") {
+            it.line(ix + 2, iy + 3, ix + 11, iy + 3, Color(0x99AABB));
+            it.line(ix + 1, iy + 6, ix + 12, iy + 6, Color(0xAABBCC));
+            it.line(ix + 3, iy + 9, ix + 11, iy + 9, Color(0x99AABB));
+          } else if (cond == "windy" || cond == "windy-variant") {
+            it.line(ix + 1, iy + 4, ix + 10, iy + 4, Color(0x88DDFF));
+            it.draw_pixel_at(ix + 10, iy + 3, Color(0x88DDFF));
+            it.line(ix + 2, iy + 8, ix + 12, iy + 8, Color(0x66BBEE));
+            it.draw_pixel_at(ix + 12, iy + 9, Color(0x66BBEE));
           }
 
-          if (id(ha_weather_condition).has_state() && !id(ha_weather_condition).state.empty()) {
-            const std::string &cond = id(ha_weather_condition).state;
+          if (id(ha_weather_temp).has_state() && !std::isnan(id(ha_weather_temp).state)) {
+            it.printf(20, 30, id(pixolletta), sun_col, TextAlign::BOTTOM_LEFT, "%.0f%s", id(ha_weather_temp).state, "${temp_unit}");
+          } else {
+            it.printf(20, 30, id(pixolletta), Color(0x888888), TextAlign::BOTTOM_LEFT, "--%s", "${temp_unit}");
+          }
+
+          if (!cond.empty()) {
             const char *label = cond.c_str();
             if (cond == "clear-night") label = "Clear";
             else if (cond == "cloudy") label = "Cloudy";
