@@ -4,7 +4,7 @@ substitutions:
   project_version: "dev"
   pixolletta_file_path: "https://raw.githubusercontent.com/brycecampbell/transit-tracker/main/firmware/fonts/Pixolletta8px.ttf"
   # Set this to your Home Assistant Environment Canada weather entity ID (e.g. weather.vancouver)
-  weather_entity: "weather.environment_canada"
+  weather_entity: "weather.kamloops"
   temp_unit: "°C"
 
 esphome:
